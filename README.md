@@ -4,27 +4,43 @@ Built against the API of `netboxlabs-netbox-custom-objects` 1.0.1 (NetBox 4.5.2 
 
 ## Model
 
-```
- Zone VRF (ipam.VRF)            prod / dmz / dev
-     ^                          enforce_unique, trust level, firewall zone name
-     | vrf
-     |
- VRF Instance (custom object)   local_name, aci_dn, rd, l3vni, import/export RTs, status
-     |                          one of:
-     |  device -> dcim.Device   per-device VRF: NX-OS core, per-leaf RD
-     |  fabric -> Fabric        fabric-wide VRF: ACI tenant:ctx, EVPN VRF (L3VNI, RTs)
-     | fabric
-     v
- Fabric (custom object)         name, type (aci / vxlan_evpn / classic), sites, ASN,
-     ^                          infra VRF, TEP pool, controller URL
-     | custom field "fabric"
-     |
- dcim.Device
+Five objects. Two are new Custom Object types (**VRF Instance**, **Fabric**); the
+rest are native NetBox models with a few custom fields added.
 
- dcim.Interface
-     vrf           -> Zone VRF       native: IPAM, uniqueness, IP/interface match
-     vrf_instance  -> VRF Instance   custom field: the exact local VRF to configure
 ```
+ dcim.Interface ──── vrf ────► Zone VRF (ipam.VRF)
+        │                        ▲
+        │ vrf_instance           │ vrf
+        ▼                        │
+ VRF Instance (custom object) ───┘
+        │
+        │ exactly one of:
+        ├── device ──► dcim.Device
+        │               │ fabric (custom field)
+        │               ▼
+        └── fabric ──► Fabric (custom object)
+```
+
+**Objects**
+
+| Object | Type | Holds |
+|---|---|---|
+| Zone VRF | `ipam.VRF` | One per security zone (`prod`, `dmz`, `dev`). `enforce_unique`, trust level, firewall zone name. |
+| VRF Instance | custom object | One real VRF as configured on a device or fabric: `local_name`, `aci_dn`, `rd`, `l3vni`, import/export RTs, status. |
+| Fabric | custom object | Name, type (`aci` / `vxlan_evpn` / `classic`), sites, ASN, infra VRF, TEP pool, controller URL. |
+| Device | `dcim.Device` | Native, plus a `fabric` custom field. |
+| Interface | `dcim.Interface` | Native, plus a `vrf_instance` custom field. |
+
+**Links**
+
+| From | Field | To | Meaning |
+|---|---|---|---|
+| VRF Instance | `vrf` | Zone VRF | The zone this local VRF belongs to. |
+| VRF Instance | `device` | Device | Per-device VRF, e.g. NX-OS core or a per-leaf RD. Set this *or* `fabric`, never both. |
+| VRF Instance | `fabric` | Fabric | Fabric-wide VRF, e.g. an ACI tenant:ctx or an EVPN VRF (L3VNI, RTs). |
+| Device | `fabric` (custom field) | Fabric | Which fabric the device belongs to. |
+| Interface | `vrf` (native) | Zone VRF | Drives IPAM, uniqueness and IP/interface matching. |
+| Interface | `vrf_instance` (custom field) | VRF Instance | The exact local VRF to configure on the device. |
 
 ## Interfaces: zone vs. local VRF
 
